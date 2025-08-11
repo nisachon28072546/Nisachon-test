@@ -1,0 +1,359 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>โปรแกรมสกินแคร์ & PAO Tracker</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    .fade-enter { opacity: 0; transform: translateY(6px); }
+    .fade-enter-active { opacity: 1; transform: translateY(0); transition: all .2s; }
+  </style>
+</head>
+<body class="min-h-screen bg-gradient-to-br from-pink-50 to-indigo-50 text-gray-800">
+  <div class="max-w-6xl mx-auto px-4 py-8">
+    <!-- Header -->
+    <header class="flex items-end justify-between gap-4 mb-6">
+      <div>
+        <h1 class="text-3xl md:text-4xl font-bold text-pink-700">โปรแกรมสกินแคร์ & PAO Tracker</h1>
+        <p class="text-gray-600">จัดการคลังสกินแคร์ ตรวจสอบอายุการใช้งาน (PAO) และสร้างรูทีน AM/PM</p>
+      </div>
+      <div class="flex gap-2">
+        <button id="resetApp" class="px-3 py-2 rounded-xl border">รีเซ็ตข้อมูล</button>
+        <button id="exportApp" class="px-3 py-2 rounded-xl border">ส่งออก JSON</button>
+        <label class="px-3 py-2 rounded-xl border cursor-pointer relative overflow-hidden">นำเข้า JSON<input id="importApp" type="file" accept="application/json" class="absolute inset-0 opacity-0 cursor-pointer"/></label>
+      </div>
+    </header>
+
+    <!-- Add product & list -->
+    <section class="grid md:grid-cols-3 gap-5 mb-6">
+      <div class="md:col-span-1 bg-white rounded-2xl shadow p-5 border border-gray-100">
+        <h2 class="text-xl font-semibold mb-3">เพิ่มผลิตภัณฑ์</h2>
+        <form id="pdForm" class="space-y-3">
+          <div>
+            <label class="block text-sm font-medium">ชื่อผลิตภัณฑ์</label>
+            <input id="pdName" class="w-full mt-1 px-3 py-2 rounded-xl border" placeholder="เช่น Retinol 0.3%"/>
+          </div>
+          <div>
+            <label class="block text-sm font-medium">หมวด</label>
+            <select id="pdCat" class="w-full mt-1 px-3 py-2 rounded-xl border">
+              <option>Cleanser</option>
+              <option>Toner</option>
+              <option>Exfoliant (AHA/BHA)</option>
+              <option>Retinoid</option>
+              <option>Vitamin C</option>
+              <option>Niacinamide</option>
+              <option>Moisturizer</option>
+              <option>Sunscreen</option>
+              <option>Other</option>
+            </select>
+          </div>
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label class="block text-sm font-medium">PAO (เดือน)</label>
+              <input id="pdPao" type="number" min="1" step="1" class="w-full mt-1 px-3 py-2 rounded-xl border" placeholder="เช่น 12"/>
+            </div>
+            <div>
+              <label class="block text-sm font-medium">วันเปิดใช้</label>
+              <input id="pdOpen" type="date" class="w-full mt-1 px-3 py-2 rounded-xl border"/>
+            </div>
+          </div>
+          <div>
+            <label class="block text-sm font-medium">สารสำคัญ (เลือกได้หลายแบบ)</label>
+            <div id="pdActives" class="grid grid-cols-2 gap-2 mt-1 text-sm">
+              <label class="flex items-center gap-2"><input type="checkbox" value="retinol"/> Retinol</label>
+              <label class="flex items-center gap-2"><input type="checkbox" value="aha"/> AHA</label>
+              <label class="flex items-center gap-2"><input type="checkbox" value="bha"/> BHA</label>
+              <label class="flex items-center gap-2"><input type="checkbox" value="vitc"/> Vitamin C</label>
+              <label class="flex items-center gap-2"><input type="checkbox" value="niacinamide"/> Niacinamide</label>
+              <label class="flex items-center gap-2"><input type="checkbox" value="spf"/> SPF</label>
+            </div>
+          </div>
+          <div>
+            <label class="block text-sm font-medium">บันทึก/หมายเหตุ</label>
+            <input id="pdNote" class="w-full mt-1 px-3 py-2 rounded-xl border" placeholder="เช่น ใช้เฉพาะกลางคืน"/>
+          </div>
+          <button class="bg-pink-600 text-white px-4 py-2 rounded-xl hover:bg-pink-700">เพิ่มผลิตภัณฑ์</button>
+        </form>
+      </div>
+
+      <div class="md:col-span-2 bg-white rounded-2xl shadow p-5 border border-gray-100">
+        <div class="flex items-center justify-between mb-3">
+          <h2 class="text-xl font-semibold">คลังสกินแคร์</h2>
+          <div class="flex items-center gap-2 text-sm">
+            <input id="searchPd" class="px-3 py-2 rounded-xl border" placeholder="ค้นหาชื่อ/หมวด/สารสำคัญ" />
+            <select id="filterPd" class="px-3 py-2 rounded-xl border">
+              <option value="all">ทั้งหมด</option>
+              <option value="good">พร้อมใช้</option>
+              <option value="near">ใกล้หมดอายุ</option>
+              <option value="expired">หมดอายุ</option>
+            </select>
+          </div>
+        </div>
+        <ul id="pdList" class="grid sm:grid-cols-2 gap-4"></ul>
+      </div>
+    </section>
+
+    <!-- Routine Builder -->
+    <section class="grid md:grid-cols-3 gap-5">
+      <div class="md:col-span-1 bg-white rounded-2xl shadow p-5 border border-gray-100">
+        <h2 class="text-xl font-semibold mb-3">สร้างรูทีน (AM/PM)</h2>
+        <form id="rtForm" class="space-y-3">
+          <div>
+            <label class="block text-sm font-medium">ช่วงเวลา</label>
+            <select id="rtTime" class="w-full mt-1 px-3 py-2 rounded-xl border">
+              <option value="AM">เช้า (AM)</option>
+              <option value="PM">กลางคืน (PM)</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-sm font-medium">เลือกผลิตภัณฑ์ตามลำดับ</label>
+            <div class="text-xs text-gray-600 mb-1">คลิกเพิ่มเรียงตามลำดับที่ใช้ เช่น Cleanser → Toner → Vitamin C → Moisturizer → Sunscreen</div>
+            <select id="rtPick" class="w-full mt-1 px-3 py-2 rounded-xl border"></select>
+            <button type="button" id="rtAdd" class="mt-2 px-3 py-2 rounded-xl border w-full">เพิ่มลงลำดับ</button>
+          </div>
+          <div>
+            <label class="block text-sm font-medium">กำหนดวัน</label>
+            <div id="rtDays" class="grid grid-cols-4 gap-2 text-sm">
+              <label class="flex items-center gap-1"><input type="checkbox" value="Mon" checked/> จ</label>
+              <label class="flex items-center gap-1"><input type="checkbox" value="Tue" checked/> อ</label>
+              <label class="flex items-center gap-1"><input type="checkbox" value="Wed" checked/> พ</label>
+              <label class="flex items-center gap-1"><input type="checkbox" value="Thu" checked/> พฤ</label>
+              <label class="flex items-center gap-1"><input type="checkbox" value="Fri" checked/> ศ</label>
+              <label class="flex items-center gap-1"><input type="checkbox" value="Sat" checked/> ส</label>
+              <label class="flex items-center gap-1"><input type="checkbox" value="Sun" checked/> อา</label>
+            </div>
+          </div>
+          <button class="bg-indigo-600 text-white px-4 py-2 rounded-xl hover:bg-indigo-700 w-full">บันทึกรูทีน</button>
+        </form>
+      </div>
+
+      <div class="md:col-span-2 bg-white rounded-2xl shadow p-5 border border-gray-100">
+        <div class="flex items-center justify-between mb-2">
+          <h2 class="font-semibold">รูทีนที่ตั้งไว้</h2>
+          <div class="text-sm text-gray-600">วันนี้: <span id="todayLabel"></span></div>
+        </div>
+        <ul id="rtList" class="space-y-3"></ul>
+        <div class="mt-4">
+          <h3 class="font-semibold mb-2">คำเตือน/คำแนะนำอัตโนมัติ</h3>
+          <ul id="adviceList" class="list-disc pl-6 text-sm space-y-1"></ul>
+        </div>
+      </div>
+    </section>
+
+    <footer class="mt-10 text-center text-xs text-gray-500">CS013 นิศาชล พงศธิพันธ์</footer>
+  </div>
+
+  <script>
+    // ---------- Utilities ----------
+    const $ = (sel) => document.querySelector(sel);
+    const $$ = (sel) => Array.from(document.querySelectorAll(sel));
+    const escapeHtml = (s='')=> s.replace(/[&<>"']/g, ch=>({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"}[ch]));
+
+    // ---------- Skincare & PAO App ----------
+    const APP_KEY = 'skincare_app_v1';
+    let app = JSON.parse(localStorage.getItem(APP_KEY) || '{}');
+    if(!app.products) app = { products: [], routines: [] };
+    function saveApp(){ localStorage.setItem(APP_KEY, JSON.stringify(app)); }
+
+    const pdForm = $('#pdForm');
+    const pdList = $('#pdList');
+    const searchPd = $('#searchPd');
+    const filterPd = $('#filterPd');
+    const exportApp = $('#exportApp');
+    const importApp = $('#importApp');
+    const resetApp = $('#resetApp');
+
+    const rtForm = $('#rtForm');
+    const rtPick = $('#rtPick');
+    const rtList = $('#rtList');
+    const adviceList = $('#adviceList');
+    const todayLabel = $('#todayLabel');
+
+    function addMonths(dateStr, months){
+      if(!dateStr) return '';
+      const d = new Date(dateStr + 'T00:00:00');
+      d.setMonth(d.getMonth() + months);
+      return d.toISOString().slice(0,10);
+    }
+    function daysBetween(a,b){ return Math.ceil((new Date(b) - new Date(a)) / 86400000); }
+
+    function productStatus(p){
+      if(!p.openDate || !p.pao) return 'good';
+      const exp = addMonths(p.openDate, Number(p.pao)||0);
+      const today = new Date().toISOString().slice(0,10);
+      if(exp < today) return 'expired';
+      if(daysBetween(today, exp) <= 30) return 'near';
+      return 'good';
+    }
+
+    function renderProducts(){
+      // update picker for routine
+      rtPick.innerHTML = app.products.map(p=>`<option value="${p.id}">${escapeHtml(p.name)} (${escapeHtml(p.category)})</option>`).join('');
+
+      // list
+      const q = (searchPd.value||'').toLowerCase();
+      const f = filterPd.value;
+      pdList.innerHTML = '';
+      for(const p of app.products){
+        const st = productStatus(p);
+        if(f!=='all' && st!==f) continue;
+        const hay = `${p.name} ${p.category} ${(p.actives||[]).join(' ')}`.toLowerCase();
+        if(q && !hay.includes(q)) continue;
+        const exp = (p.openDate && p.pao)? addMonths(p.openDate, Number(p.pao)||0) : '';
+        const badge = st==='expired'? 'bg-rose-100 text-rose-700' : st==='near'? 'bg-amber-100 text-amber-700' : 'bg-emerald-100 text-emerald-700';
+        const li = document.createElement('li');
+        li.className = 'border rounded-2xl p-4 flex flex-col gap-2';
+        li.innerHTML = `
+          <div class="flex items-center justify-between gap-2">
+            <h4 class="font-semibold">${escapeHtml(p.name)}</h4>
+            <span class="px-2 py-0.5 text-xs rounded-lg ${badge}">${st==='good'?'พร้อมใช้': st==='near'?'ใกล้หมดอายุ':'หมดอายุ'}</span>
+          </div>
+          <div class="text-sm text-gray-700">หมวด: ${escapeHtml(p.category)}${p.actives?.length? ' | สารสำคัญ: '+p.actives.join(', '):''}</div>
+          <div class="text-xs text-gray-500">PAO: ${p.pao? p.pao+' เดือน':'–'} | เปิดใช้: ${p.openDate||'–'} ${exp? '| หมดอายุโดยประมาณ: '+exp:''}</div>
+          <div class="text-sm">${escapeHtml(p.note||'')}</div>
+          <div class="flex gap-2 pt-1">
+            <button class="px-3 py-1.5 rounded-xl border" data-act="edit">แก้ไข</button>
+            <button class="px-3 py-1.5 rounded-xl border text-rose-600" data-act="del">ลบ</button>
+          </div>`;
+        li.querySelector('[data-act="edit"]').onclick = ()=>{
+          const name = prompt('ชื่อผลิตภัณฑ์', p.name); if(name===null) return; p.name = name.trim()||p.name;
+          const cat = prompt('หมวด (Cleanser/Toner/Exfoliant/Retinoid/Vitamin C/Niacinamide/Moisturizer/Sunscreen/Other)', p.category); if(cat===null) return; p.category = cat.trim()||p.category;
+          const pao = prompt('PAO (เดือน)', p.pao||''); if(pao===null) return; p.pao = Math.max(1, Number(pao)||1);
+          const open = prompt('วันเปิดใช้ (YYYY-MM-DD)', p.openDate||''); if(open===null) return; p.openDate = open || p.openDate;
+          const act = prompt('สารสำคัญ (คั่นด้วย , )', (p.actives||[]).join(',')); if(act===null) return; p.actives = act.split(',').map(s=>s.trim()).filter(Boolean);
+          const note = prompt('หมายเหตุ', p.note||''); if(note===null) return; p.note = note;
+          saveApp(); renderAll();
+        };
+        li.querySelector('[data-act="del"]').onclick = ()=>{
+          if(confirm('ลบผลิตภัณฑ์นี้?')){
+            // remove from routines too
+            for(const r of app.routines){ r.order = r.order.filter(id=>id!==p.id); }
+            app.products = app.products.filter(x=>x.id!==p.id); saveApp(); renderAll();
+          }
+        };
+        pdList.appendChild(li);
+      }
+    }
+
+    pdForm.addEventListener('submit', e=>{
+      e.preventDefault();
+      const name = $('#pdName').value.trim(); if(!name) return alert('กรอกชื่อผลิตภัณฑ์');
+      const category = $('#pdCat').value;
+      const pao = Math.max(1, Number($('#pdPao').value)||1);
+      const openDate = $('#pdOpen').value || '';
+      const actives = $$('#pdActives input:checked').map(i=>i.value);
+      const note = $('#pdNote').value.trim();
+      app.products.push({ id: crypto.randomUUID(), name, category, pao, openDate, actives, note });
+      saveApp(); pdForm.reset(); renderAll();
+    });
+
+    // Routine
+    function todayInfo(){
+      const d = new Date();
+      const days = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
+      return { day: days[d.getDay()], date: d.toISOString().slice(0,10) };
+    }
+
+    function renderRoutines(){
+      // fill picker again (in case empty)
+      rtPick.innerHTML = app.products.map(p=>`<option value="${p.id}">${escapeHtml(p.name)} (${escapeHtml(p.category)})</option>`).join('');
+
+      rtList.innerHTML = '';
+      const { day } = todayInfo();
+      const groups = ['AM','PM'];
+      for(const t of groups){
+        const r = app.routines.find(x=>x.time===t) || { time:t, order:[], days:['Mon','Tue','Wed','Thu','Fri','Sat','Sun'] };
+        const ordered = r.order.map(id=> app.products.find(p=>p.id===id)).filter(Boolean);
+        const names = ordered.map(p=> `${p.name} <span class='text-xs text-gray-500'>(${p.category})</span>`);
+        const plainNames = ordered.map(p=> p.name);
+        const dayOn = r.days.includes(day);
+        const card = document.createElement('div');
+        card.className = 'border rounded-2xl p-4';
+        card.innerHTML = `
+          <div class="flex items-center justify-between">
+            <h4 class="font-semibold">${t==='AM'?'เช้า (AM)':'กลางคืน (PM)'} ${dayOn? '':'<span class="text-xs text-gray-500">(ปิดสำหรับวันนี้)</span>'}</h4>
+            <div class="text-xs text-gray-500">ใช้ในวัน: ${r.days.join(', ')}</div>
+          </div>
+          <div class="mt-2 text-sm ${names.length? '':'text-gray-500'}">${names.length? names.map(n=>`<span class='inline-block bg-gray-100 px-2 py-0.5 rounded-lg mr-1 mb-1'>${n}</span>`).join(''): 'ยังไม่ได้ตั้งลำดับ'}</div>
+          <div class="flex gap-2 mt-2">
+            <button class="px-3 py-1.5 rounded-xl border" data-act="reorder">จัดลำดับ</button>
+            <button class="px-3 py-1.5 rounded-xl border" data-act="days">แก้ไขวัน</button>
+            <button class="px-3 py-1.5 rounded-xl border text-rose-600" data-act="clear">ล้างลำดับ</button>
+          </div>`;
+        card.querySelector('[data-act="reorder"]').onclick = ()=>{
+          const options = app.products.map(p=>p.name).join(', ');
+          const input = prompt('พิมพ์ชื่อเรียงลำดับ คั่นด้วย , (มี: '+options+')', plainNames.join(','));
+          if(input!==null){
+            const arr = input.split(',').map(s=>s.trim()).filter(Boolean);
+            const mapped = [];
+            for(const n of arr){ const found = app.products.find(p=>p.name===n); if(found) mapped.push(found.id); }
+            r.order = mapped; const idx = app.routines.findIndex(x=>x.time===t); if(idx>=0) app.routines[idx]=r; else app.routines.push(r);
+            saveApp(); renderAll();
+          }
+        };
+        card.querySelector('[data-act="days"]').onclick = ()=>{
+          const input = prompt('ระบุวันเป็นรหัส (เช่น Mon,Tue,Wed,Thu,Fri,Sat,Sun)', r.days.join(','));
+          if(input!==null){ r.days = input.split(',').map(s=>s.trim()).filter(Boolean); const idx = app.routines.findIndex(x=>x.time===t); if(idx>=0) app.routines[idx]=r; else app.routines.push(r); saveApp(); renderAll(); }
+        };
+        card.querySelector('[data-act="clear"]').onclick = ()=>{ if(confirm('ล้างลำดับรูทีนนี้?')){ r.order=[]; const idx = app.routines.findIndex(x=>x.time===t); if(idx>=0) app.routines[idx]=r; else app.routines.push(r); saveApp(); renderAll(); } };
+        rtList.appendChild(card);
+      }
+    }
+
+    function activeConflicts(list){
+      const has = (k)=> list.some(p=> (p.actives||[]).includes(k) || p.category.toLowerCase().includes(k));
+      const conflicts = [];
+      if( has('retinol') && (has('aha') || has('bha')) ) conflicts.push('หลีกเลี่ยงใช้ Retinoid ร่วมกับ AHA/BHA ในรูทีนเดียว');
+      if( has('retinol') && has('vitc') ) conflicts.push('หลีกเลี่ยงใช้ Retinoid คู่กับ Vitamin C (เพื่อความอ่อนโยน)');
+      if( has('exfoliant') && has('vitc') ) conflicts.push('AHA/BHA กับ Vitamin C อาจระคายเคืองได้ในบางผิว');
+      if( has('spf') && !list.some(p=>p.category==='Sunscreen') ) conflicts.push('ตรวจสอบการตั้งค่าสาร SPF: ควรใช้หมวด Sunscreen เป็นขั้นตอนสุดท้ายตอนเช้า');
+      return conflicts;
+    }
+
+    function buildAdvice(){
+      const adv = [];
+      // PAO warnings
+      const near = app.products.filter(p=> productStatus(p)==='near').map(p=>p.name);
+      const exp = app.products.filter(p=> productStatus(p)==='expired').map(p=>p.name);
+      if(near.length) adv.push('ผลิตภัณฑ์ใกล้หมดอายุ: '+near.join(', '));
+      if(exp.length) adv.push('ผลิตภัณฑ์หมดอายุ: '+exp.join(', '));
+
+      // Today conflicts
+      const { day } = todayInfo();
+      for(const t of ['AM','PM']){
+        const r = app.routines.find(x=>x.time===t);
+        if(!r || !r.days.includes(day) || !r.order.length) continue;
+        const list = r.order.map(id=> app.products.find(p=>p.id===id)).filter(Boolean);
+        const conflicts = activeConflicts(list);
+        if(conflicts.length) adv.push(`${t==='AM'?'เช้า':'กลางคืน'}: `+conflicts.join(' | '));
+      }
+
+      adviceList.innerHTML = adv.length? adv.map(a=>`<li>${escapeHtml(a)}</li>`).join('') : '<li>ยังไม่มีคำแนะนำ</li>';
+    }
+
+    // Export/Import/Reset
+    exportApp.addEventListener('click', ()=>{
+      const blob = new Blob([JSON.stringify(app, null, 2)], {type:'application/json'});
+      const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download='skincare_pao.json'; a.click();
+    });
+    importApp.addEventListener('change', async (e)=>{
+      const f = e.target.files[0]; if(!f) return;
+      try{ const txt = await f.text(); const obj = JSON.parse(txt); if(obj && obj.products && obj.routines){ app = obj; saveApp(); renderAll(); } else alert('ไฟล์ไม่ถูกต้อง'); }
+      catch{ alert('นำเข้าไม่สำเร็จ'); }
+      e.target.value='';
+    });
+    resetApp.addEventListener('click', ()=>{ if(confirm('ล้างข้อมูลทั้งหมดของโปรแกรมสกินแคร์?')){ app = { products: [], routines: [] }; saveApp(); renderAll(); } });
+
+    function renderAll(){
+      renderProducts();
+      renderRoutines();
+      buildAdvice();
+      todayLabel.textContent = new Date().toISOString().slice(0,10);
+    }
+
+    // Init
+    (function init(){ renderAll(); })();
+  </script>
+</body>
+</html>
